@@ -181,6 +181,11 @@ class VideoCapabilities(unittest.TestCase):
         capability = caps.video_caps("bytedance/seedance-2.0", SNAPSHOT["video"]["bytedance/seedance-2.0"], table)
         self.assertEqual((capability.ref_images, capability.ref_videos, capability.ref_audios), (9, 3, 3))
 
+    def test_shipped_overrides_for_wan_3(self):
+        for slug in ("alibaba/wan-3.0", "alibaba/wan-3.0-prime"):
+            capability = caps.video_caps(slug, SNAPSHOT["video"][slug])
+            self.assertEqual((capability.ref_images, capability.ref_videos, capability.ref_audios), (10, 5, 5), slug)
+
     def test_override_can_remove_references(self):
         capability = caps.video_caps("x/y", {"frames": ["first_frame"], "durations": [5], "inputs": ["text", "image"]}, {"x/*": {"ref_images": 0}})
         self.assertEqual(capability.ref_images, 0)

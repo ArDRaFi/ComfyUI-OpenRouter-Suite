@@ -227,7 +227,7 @@ class Links(unittest.TestCase):
         self.assertEqual(self.links.direct_url(" https://example.com/a.png "), "https://example.com/a.png")
 
     def test_private_addresses_blocked(self):
-        for address in ("127.0.0.1", "10.0.0.5", "192.168.0.163", "172.16.1.1", "169.254.169.254", "::1", "fd00::1", "0.0.0.0", "::ffff:10.0.0.1"):
+        for address in ("127.0.0.1", "10.0.0.5", "192.168.1.10", "172.16.1.1", "169.254.169.254", "::1", "fd00::1", "0.0.0.0", "::ffff:10.0.0.1"):
             self.assertTrue(self.links.blocked_address(address), address)
         self.assertFalse(self.links.blocked_address("93.184.216.34"))
 

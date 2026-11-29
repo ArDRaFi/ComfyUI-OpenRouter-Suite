@@ -182,6 +182,27 @@ async def upload(request):
     return web.Response(text=f"https://files.fake.test/{part.filename}")
 
 
+async def media(request):
+    """Files the link loaders download, plus the awkward cases they must refuse."""
+    name = request.match_info["name"]
+    requests_seen.append({"path": request.path, "auth": request.headers.get("Authorization"), "body": None})
+    if name == "red.png":
+        return web.Response(body=png_bytes(alpha=True), content_type="image/png")
+    if name == "octet.png":
+        return web.Response(body=png_bytes(), content_type="application/octet-stream")
+    if name == "clip.mp4":
+        return web.Response(body=MP4, content_type="video/mp4")
+    if name == "page.html":
+        return web.Response(text="<html>not a file</html>", content_type="text/html")
+    if name == "hop.mp4":
+        raise web.HTTPFound("/media/clip.mp4")
+    if name == "to-private.png":
+        raise web.HTTPFound("http://10.1.2.3/secret.png")
+    if name == "broken.png":
+        return web.Response(body=b"not really a png", content_type="image/png")
+    raise web.HTTPNotFound()
+
+
 async def debug_requests(request):
     return web.json_response(requests_seen)
 
@@ -218,6 +239,7 @@ def create_app():
         web.get(v1 + "/generation", generation),
         web.post(v1 + "/audio/transcriptions", transcriptions),
         web.post(v1 + "/__upload", upload),
+        web.get("/media/{name}", media),
         web.get("/__requests", debug_requests),
         web.post("/__inject", debug_inject),
         web.post("/__fail", debug_fail),

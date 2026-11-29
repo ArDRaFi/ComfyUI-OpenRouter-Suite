@@ -223,6 +223,123 @@ result = run({
 })
 check("job id path traversal rejected", "valid OpenRouter video job ID" in error_text(result), error_text(result))
 
+# Loading from links, and sending unchanged linked media to OpenRouter as the link itself.
+import io as _io
+import os
+import requests as _requests
+from PIL import Image as _Image
+
+_buffer = _io.BytesIO()
+_Image.new("RGB", (40, 30), (10, 200, 10)).save(_buffer, format="PNG")
+_requests.post(f"{COMFY}/upload/image", files={"image": ("local.png", _buffer.getvalue(), "image/png")}, timeout=60)
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests", "__clip_tmp.mp4"), "wb") as _f:
+    _f.write(_requests.get(f"{FAKE}/media/clip.mp4", timeout=60).content)
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "__clip_tmp.mp4"), "rb") as _f:
+    _requests.post(f"{COMFY}/upload/image", files={"image": ("local.mp4", _f.read(), "video/mp4")}, timeout=60)
+os.unlink(os.path.join(os.path.dirname(os.path.abspath(__file__)), "__clip_tmp.mp4"))
+
+IMG_LINK = f"{FAKE}/media/red.png"
+VID_LINK = f"{FAKE}/media/clip.mp4"
+check("loaders registered", "ORS_LoadImage" in http(f"{COMFY}/object_info/ORS_LoadImage") and "ORS_LoadVideo" in http(f"{COMFY}/object_info/ORS_LoadVideo"))
+flash = {"model": "recraft/recraft-v4.1-flash", "model.aspect_ratio": "1:1", "model.n": 1}
+gem = {"model": "google/gemini-3-pro-image", "model.aspect_ratio": "1:1", "model.n": 1, "model.resolution": "1K"}
+
+result = run({
+    "1": {"class_type": "ORS_LoadImage", "inputs": {"image": "local.png", "link": ""}},
+    "2": {"class_type": "ORS_Image", "inputs": {"prompt": "file mode", "seed": 61, **gem, "model.images.image_1": ["1", 0]}},
+    "3": {"class_type": "PreviewImage", "inputs": {"images": ["2", 0]}},
+})
+body = requests_for("/images")[-1]["body"] if requests_for("/images") else {}
+check("ORS Load Image file mode works and embeds", ok(result) and body.get("input_references", [{}])[0].get("image_url", {}).get("url", "").startswith("data:image/"), error_text(result) if not ok(result) else body)
+
+result = run({
+    "1": {"class_type": "ORS_LoadImage", "inputs": {"image": "local.png", "link": IMG_LINK}},
+    "2": {"class_type": "ORS_Image", "inputs": {"prompt": "link mode", "seed": 62, **gem, "model.images.image_1": ["1", 0]}},
+    "3": {"class_type": "PreviewImage", "inputs": {"images": ["2", 0]}},
+    "4": {"class_type": "MaskToImage", "inputs": {"mask": ["1", 1]}},
+    "5": {"class_type": "PreviewImage", "inputs": {"images": ["4", 0]}},
+})
+body = requests_for("/images")[-1]["body"] if requests_for("/images") else {}
+check("linked image is sent as its link", ok(result) and body.get("input_references", [{}])[0].get("image_url", {}).get("url") == IMG_LINK, error_text(result) if not ok(result) else body)
+downloads = len(requests_for("/media/red.png"))
+
+result = run({
+    "1": {"class_type": "ORS_LoadImage", "inputs": {"image": "", "link": IMG_LINK}},
+    "2": {"class_type": "ORS_LLM", "inputs": {"prompt": "what colour", "model": "openai/gpt-5.5", "temperature": 0.5, "max_tokens": 50, "seed": 63, "images.image_1": ["1", 0]}},
+    "3": {"class_type": "PreviewAny", "inputs": {"source": ["2", 0]}},
+})
+user = requests_for("/chat/completions")[-1]["body"]["messages"][-1]["content"] if requests_for("/chat/completions") else []
+check("link works with no local file chosen", ok(result), error_text(result))
+check("downloaded once, then reused", len(requests_for("/media/red.png")) == downloads, (downloads, len(requests_for("/media/red.png"))))
+check("ORS LLM sends a linked image as its link", any(isinstance(p, dict) and p.get("image_url", {}).get("url") == IMG_LINK for p in user), user)
+
+result = run({
+    "1": {"class_type": "ORS_LoadImage", "inputs": {"image": "", "link": IMG_LINK}},
+    "e": {"class_type": "ImageInvert", "inputs": {"image": ["1", 0]}},
+    "2": {"class_type": "ORS_Image", "inputs": {"prompt": "edited", "seed": 64, **gem, "model.images.image_1": ["e", 0]}},
+    "3": {"class_type": "PreviewImage", "inputs": {"images": ["2", 0]}},
+})
+body = requests_for("/images")[-1]["body"] if requests_for("/images") else {}
+check("an edited linked image is embedded instead", ok(result) and body.get("input_references", [{}])[0].get("image_url", {}).get("url", "").startswith("data:image/"), error_text(result))
+
+result = run({
+    "1": {"class_type": "LoadImage", "inputs": {"image": "local.png"}},
+    "2": {"class_type": "ORS_Image", "inputs": {"prompt": "core loader", "seed": 65, **gem, "model.images.image_1": ["1", 0]}},
+    "3": {"class_type": "PreviewImage", "inputs": {"images": ["2", 0]}},
+})
+body = requests_for("/images")[-1]["body"] if requests_for("/images") else {}
+check("ComfyUI's own Load Image still works", ok(result) and body.get("input_references", [{}])[0].get("image_url", {}).get("url", "").startswith("data:image/"), error_text(result))
+
+seedance_link = {"model": "bytedance/seedance-2.0", "model.duration": 5, "model.resolution": "720p", "model.aspect_ratio": "16:9", "model.generate_audio": True}
+uploads_before = len(requests_for("/__upload"))
+result = run({
+    "v": {"class_type": "ORS_LoadVideo", "inputs": {"video": "", "link": VID_LINK}},
+    "i": {"class_type": "ORS_LoadImage", "inputs": {"image": "", "link": IMG_LINK}},
+    "2": {"class_type": "ORS_Video", "inputs": {"prompt": "linked refs", "seed": 66, **seedance_link, "model.videos.video_1": ["v", 0], "model.images.image_1": ["i", 0]}},
+    "3": {"class_type": "PreviewAny", "inputs": {"source": ["2", 1]}},
+})
+body = requests_for("/videos")[-1]["body"] if requests_for("/videos") else {}
+urls = {r["type"]: r[r["type"]]["url"] for r in body.get("input_references", [])}
+check("ORS Load Video link mode works", ok(result), error_text(result))
+check("linked video and image are sent as their links", urls.get("video_url") == VID_LINK and urls.get("image_url") == IMG_LINK, urls)
+check("nothing was uploaded to the temporary host", len(requests_for("/__upload")) == uploads_before, len(requests_for("/__upload")) - uploads_before)
+
+result = run({
+    "v": {"class_type": "ORS_LoadVideo", "inputs": {"video": "", "link": VID_LINK}},
+    "t": {"class_type": "Video Slice", "inputs": {"video": ["v", 0], "start_time": 0.25, "duration": 0.5, "strict_duration": False}},
+    "2": {"class_type": "ORS_Video", "inputs": {"prompt": "trimmed", "seed": 67, **seedance_link, "model.videos.video_1": ["t", 0]}},
+    "3": {"class_type": "PreviewAny", "inputs": {"source": ["2", 1]}},
+})
+check("a trimmed linked video is uploaded instead", ok(result) and len(requests_for("/__upload")) == uploads_before + 1, error_text(result) if not ok(result) else len(requests_for("/__upload")) - uploads_before)
+
+result = run({
+    "v": {"class_type": "LoadVideo", "inputs": {"file": "local.mp4"}},
+    "2": {"class_type": "ORS_Video", "inputs": {"prompt": "core video", "seed": 68, **seedance_link, "model.videos.video_1": ["v", 0]}},
+    "3": {"class_type": "PreviewAny", "inputs": {"source": ["2", 1]}},
+})
+check("ComfyUI's own Load Video still works, via upload", ok(result) and len(requests_for("/__upload")) == uploads_before + 2, error_text(result))
+
+result = run({
+    "v": {"class_type": "ORS_LoadVideo", "inputs": {"video": "local.mp4", "link": ""}},
+    "2": {"class_type": "ORS_Video", "inputs": {"prompt": "file video", "seed": 69, **seedance_link, "model.videos.video_1": ["v", 0]}},
+    "3": {"class_type": "PreviewAny", "inputs": {"source": ["2", 1]}},
+})
+check("ORS Load Video file mode works, via upload", ok(result) and len(requests_for("/__upload")) == uploads_before + 3, error_text(result))
+
+result = run({"v": {"class_type": "ORS_LoadVideo", "inputs": {"video": "", "link": f"{FAKE}/media/hop.mp4"}}, "s": {"class_type": "SaveVideo", "inputs": {"video": ["v", 0], "filename_prefix": "video/hop", "format": "auto", "codec": "auto"}}})
+check("a redirected link loads", ok(result), error_text(result))
+
+for label, link, expected in [
+    ("private address", "http://10.1.2.3/secret.png", "local network"),
+    ("redirect to a private address", f"{FAKE}/media/to-private.png", "local network"),
+    ("web page instead of a file", f"{FAKE}/media/page.html", "not an image"),
+    ("broken image", f"{FAKE}/media/broken.png", "could not be read"),
+]:
+    result = run({"1": {"class_type": "ORS_LoadImage", "inputs": {"image": "", "link": link}}, "2": {"class_type": "PreviewImage", "inputs": {"images": ["1", 0]}}})
+    check(f"refuses {label}", expected in error_text(result), error_text(result))
+result = run({"1": {"class_type": "ORS_LoadImage", "inputs": {"image": "", "link": f"{FAKE}/media/octet.png"}}, "2": {"class_type": "PreviewImage", "inputs": {"images": ["1", 0]}}})
+check("accepts a file served as generic binary", ok(result), error_text(result))
+
 # Interrupting during polling stops the wait, and the paid job can still be recovered.
 response = http(f"{COMFY}/prompt", {"prompt": {
     "1": {"class_type": "ORS_Video", "inputs": {"prompt": "interrupt me", "seed": 41, **veo}},

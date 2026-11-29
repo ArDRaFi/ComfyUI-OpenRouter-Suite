@@ -47,7 +47,7 @@ class ORSImage(IO.ComfyNode):
             body["seed"] = seed
         if references:
             body["input_references"] = [
-                {"type": "image_url", "image_url": {"url": image_media.to_data_url(frame)}} for frame in references
+                {"type": "image_url", "image_url": {"url": image_media.reference_url(item)}} for item in references
             ]
 
         response = await client.post_json("/images", body)

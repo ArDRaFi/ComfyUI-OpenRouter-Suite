@@ -35,6 +35,8 @@ If your ComfyUI is reachable over a network, anyone who can open it can spend th
 
 | Node | What it does |
 |---|---|
+| **ORS Load Image** | Load an image from a file or a link |
+| **ORS Load Video** | Load a video from a file or a link |
 | **ORS Image** | Generate or edit images, with as many references as the model allows |
 | **ORS Video** | Text to video, first frame, first and last frame, references, editing and upscaling |
 | **ORS Video Job** | Fetch a video job you already paid for, after a crash or interrupt |
@@ -63,9 +65,19 @@ Seeds start on `fixed`, so re-queuing an unchanged node does not run or bill it 
 
 Interrupting a video stops the wait, but the job keeps running at the provider and may still be billed. Use ORS Video Job to fetch it.
 
+### Loading from links
+
+ORS Load Image and ORS Load Video work like ComfyUI's own loaders, with an extra **link** field. Leave it empty to use the chosen file. Fill it in to load from a link instead. Direct links to a file work, and so do Google Drive and Dropbox share links.
+
+Each link is downloaded once into `input/openrouter_links/` and reused after that. Until the node runs, its preview shows the file picked in the dropdown. Links that point to your own computer or local network are refused.
+
+When media from an `https` link reaches ORS Image, ORS Video or ORS LLM unchanged, OpenRouter is given the link itself instead of a copy. If you edit it first, for example by trimming a video, the edited copy is sent the usual way.
+
+The ORS generation nodes still accept images and videos from any node, including ComfyUI's own Load Image and Load Video.
+
 ### Video and audio references are uploaded publicly
 
-OpenRouter only accepts video and audio references as public HTTPS links. When you connect a video or audio file as a reference, or a source video to edit, ORS Video uploads it to a third-party temporary host, [Litterbox](https://litterbox.catbox.moe) or [Uguu](https://uguu.se) as a fallback. Anyone with the link can open the file until the host removes it.
+OpenRouter only accepts video and audio references as public HTTPS links. When you connect a local video or audio file as a reference, or a source video to edit, ORS Video uploads it to a third-party temporary host, [Litterbox](https://litterbox.catbox.moe) or [Uguu](https://uguu.se) as a fallback. Anyone with the link can open the file until the host removes it. Videos loaded unchanged from an `https` link skip this upload.
 
 Don't connect private or sensitive files to those inputs. Images are sent directly to OpenRouter and are not uploaded this way. Your OpenRouter key is never sent to these hosts.
 

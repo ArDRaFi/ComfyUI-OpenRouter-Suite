@@ -7,6 +7,7 @@ from .host import IO, ComfyExtension
 from .nodes.audio_gen import ORSAudioGenerate
 from .nodes.image import ORSImage
 from .nodes.llm import ORSLLM
+from .nodes.load import ORSLoadImage, ORSLoadVideo
 from .nodes.speech import ORSTextToSpeech
 from .nodes.transcribe import ORSSpeechToText
 from .nodes.video import ORSVideo, ORSVideoJob
@@ -15,7 +16,7 @@ from .nodes.video import ORSVideo, ORSVideoJob
 class OpenRouterSuite(ComfyExtension):
     @override
     async def get_node_list(self) -> list[type[IO.ComfyNode]]:
-        return [ORSImage, ORSVideo, ORSVideoJob, ORSLLM, ORSTextToSpeech, ORSSpeechToText, ORSAudioGenerate]
+        return [ORSLoadImage, ORSLoadVideo, ORSImage, ORSVideo, ORSVideoJob, ORSLLM, ORSTextToSpeech, ORSSpeechToText, ORSAudioGenerate]
 
 
 async def comfy_entrypoint() -> OpenRouterSuite:

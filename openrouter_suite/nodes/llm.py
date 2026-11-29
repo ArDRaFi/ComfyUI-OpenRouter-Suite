@@ -118,7 +118,7 @@ class ORSLLM(IO.ComfyNode):
         _require(model, inputs, "file", "PDF", int(use_pdf))
 
         content: list[dict] = [{"type": "text", "text": prompt}]
-        content += [{"type": "image_url", "image_url": {"url": image_media.to_data_url(f)}} for f in image_frames]
+        content += [{"type": "image_url", "image_url": {"url": image_media.reference_url(f)}} for f in image_frames]
         content += [{"type": "video_url", "video_url": {"url": video_media.to_data_url(v)}} for v in video_clips]
         content += [
             {"type": "input_audio", "input_audio": {"data": base64.b64encode(audio_media.encode(a)).decode(), "format": "mp3"}}

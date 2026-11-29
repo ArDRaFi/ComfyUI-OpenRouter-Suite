@@ -15,13 +15,33 @@ MAX_REFERENCE_PIXELS = 2048 * 2048
 MAX_PNG_BYTES = 4 * 1024 * 1024
 
 
-def collect_slots(slots: dict | None) -> list[torch.Tensor]:
-    """Flatten connected slots into single images, so a batch counts once per image."""
-    images: list[torch.Tensor] = []
+def collect_slots(slots: dict | None) -> list:
+    """Flatten connected slots into single images, so a batch counts once per image.
+    A single image that came unchanged from a public link stays as that link."""
+    from .links import link_of
+
+    images: list = []
     for batch in (slots or {}).values():
-        if batch is not None:
+        if batch is None:
+            continue
+        link = link_of(batch)
+        if link and batch.shape[0] == 1:
+            images.append(link)
+        else:
             images.extend(frame for frame in batch)
     return images
+
+
+def reference_url(item) -> str:
+    """A link stays a link. A frame becomes a data URL."""
+    return item if isinstance(item, str) else to_data_url(item)
+
+
+def first_frame_url(batch: torch.Tensor) -> str:
+    from .links import link_of
+
+    link = link_of(batch)
+    return link if link and batch.shape[0] == 1 else to_data_url(batch[0])
 
 
 def _to_pil(image: torch.Tensor) -> Image.Image:

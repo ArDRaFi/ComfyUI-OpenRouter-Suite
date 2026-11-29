@@ -5,10 +5,10 @@ from __future__ import annotations
 import inspect
 
 import folder_paths
-from comfy_api.latest import IO, ComfyExtension, InputImpl, Types
+from comfy_api.latest import IO, UI, ComfyExtension, InputImpl, Types
 from server import PromptServer
 
-__all__ = ["IO", "ComfyExtension", "InputImpl", "Types", "PromptServer", "folder_paths", "advanced", "fixed_seed_control", "send_event", "send_text"]
+__all__ = ["IO", "UI", "ComfyExtension", "InputImpl", "Types", "PromptServer", "folder_paths", "advanced", "fixed_seed_control", "send_event", "send_text"]
 
 _HAS_ADVANCED = "advanced" in inspect.signature(IO.String.Input.__init__).parameters
 _CONTROL = getattr(IO, "ControlAfterGenerate", None)

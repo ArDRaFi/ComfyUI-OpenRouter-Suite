@@ -8,7 +8,7 @@ from .. import capabilities as caps
 from .. import catalog, client, jobs, usage, widgets
 from ..host import IO, advanced, send_text
 from ..media import audio as audio_media
-from ..media import hosting
+from ..media import hosting, links
 from ..media import image as image_media
 from ..media import video as video_media
 
@@ -38,11 +38,13 @@ async def wait_for_job(job_id: str, node_id: str | None) -> dict:
 
 
 def _frame(tensor, frame_type: str) -> dict:
-    return {"type": "image_url", "image_url": {"url": image_media.to_data_url(tensor[0])}, "frame_type": frame_type}
+    return {"type": "image_url", "image_url": {"url": image_media.first_frame_url(tensor)}, "frame_type": frame_type}
 
 
 async def _video_reference(video) -> dict:
-    return {"type": "video_url", "video_url": {"url": await hosting.upload(video_media.to_mp4_bytes(video), "mp4", "video/mp4")}}
+    """A video loaded unchanged from a public link is sent as that link. Others are uploaded."""
+    url = links.link_of(video) or await hosting.upload(video_media.to_mp4_bytes(video), "mp4", "video/mp4")
+    return {"type": "video_url", "video_url": {"url": url}}
 
 
 async def _audio_reference(audio: dict) -> dict:
@@ -82,11 +84,12 @@ async def _media_fields(slug: str, model: dict, capability: caps.VideoCaps, node
     # Images can be embedded, but OpenRouter requires public HTTPS links for video and audio.
     references: list[dict] = []
     source = model.get("video")
-    if source is not None or videos or audios:
+    needs_upload = [v for v in [source, *videos] if v is not None and not links.link_of(v)] or audios
+    if needs_upload:
         send_text(node_id, "Uploading reference files...")
     if source is not None:
         references.append(await _video_reference(source))
-    references += [{"type": "image_url", "image_url": {"url": image_media.to_data_url(frame)}} for frame in images]
+    references += [{"type": "image_url", "image_url": {"url": image_media.reference_url(item)}} for item in images]
     references += [await _video_reference(v) for v in videos]
     references += [await _audio_reference(a) for a in audios]
     if capability.needs_input and not references:

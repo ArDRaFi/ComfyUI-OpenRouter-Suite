@@ -205,6 +205,65 @@ class Hosting(unittest.TestCase):
         self.assertEqual(hosting._active_hosts(), hosting.HOSTS)
 
 
+class Links(unittest.TestCase):
+    def setUp(self):
+        from openrouter_suite.media import links
+
+        self.links = links
+        os.environ.pop("ORS_TEST_BASE_URL", None)
+
+    def test_drive_share_links(self):
+        expected = "https://drive.usercontent.google.com/download?id=ABC_12-x&export=download&confirm=t"
+        for link in ("https://drive.google.com/file/d/ABC_12-x/view?usp=sharing", "https://drive.google.com/open?id=ABC_12-x", "https://drive.google.com/uc?id=ABC_12-x&export=download"):
+            self.assertEqual(self.links.direct_url(link), expected, link)
+
+    def test_dropbox_share_links(self):
+        self.assertEqual(self.links.direct_url("https://www.dropbox.com/s/abc/clip.mp4?dl=0"), "https://www.dropbox.com/s/abc/clip.mp4?dl=1")
+        converted = self.links.direct_url("https://www.dropbox.com/scl/fi/xyz/clip.mp4?rlkey=k1&dl=0")
+        self.assertIn("rlkey=k1", converted)
+        self.assertIn("dl=1", converted)
+
+    def test_other_links_unchanged(self):
+        self.assertEqual(self.links.direct_url(" https://example.com/a.png "), "https://example.com/a.png")
+
+    def test_private_addresses_blocked(self):
+        for address in ("127.0.0.1", "10.0.0.5", "192.168.0.163", "172.16.1.1", "169.254.169.254", "::1", "fd00::1", "0.0.0.0", "::ffff:10.0.0.1"):
+            self.assertTrue(self.links.blocked_address(address), address)
+        self.assertFalse(self.links.blocked_address("93.184.216.34"))
+
+    def test_bad_urls_refused(self):
+        for link in ("ftp://example.com/a.png", "file:///etc/passwd", "http://localhost/a.png", "http://10.0.0.5/a.png", "http://user:pw@example.com/a.png", "not a link"):
+            with self.assertRaises(self.links.LinkError, msg=link):
+                self.links.check_url(link)
+
+    def test_loopback_allowed_only_in_test_mode(self):
+        os.environ["ORS_TEST_BASE_URL"] = "http://127.0.0.1:1/api/v1"
+        try:
+            self.links.check_url("http://127.0.0.1:1/media/a.png")
+        finally:
+            del os.environ["ORS_TEST_BASE_URL"]
+
+    def test_link_of_needs_https(self):
+        class Value:
+            pass
+
+        tagged = self.links.tag(Value(), "https://example.com/a.png")
+        self.assertEqual(self.links.link_of(tagged), "https://example.com/a.png")
+        self.assertIsNone(self.links.link_of(self.links.tag(Value(), "http://example.com/a.png")))
+        self.assertIsNone(self.links.link_of(Value()))
+        self.assertIsNone(self.links.link_of(None))
+
+    def test_edited_tensor_loses_link(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("torch not installed")
+        batch = self.links.tag(torch.zeros(1, 4, 4, 3), "https://example.com/a.png")
+        self.assertEqual(self.links.link_of(batch), "https://example.com/a.png")
+        self.assertIsNone(self.links.link_of(batch[0:1]))
+        self.assertIsNone(self.links.link_of(batch * 1.0))
+
+
 class Config(unittest.TestCase):
     def test_status_never_contains_full_key(self):
         config.set_api_key("sk-or-abcdefgh")
